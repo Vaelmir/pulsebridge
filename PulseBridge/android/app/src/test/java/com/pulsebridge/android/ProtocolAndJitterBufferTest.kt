@@ -265,7 +265,9 @@ class ProtocolAndJitterBufferTest {
 
     @Test
     fun backlogHysteresisRePrime() {
-        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        // Use a small hysteresis to exercise the re-prime path deterministically;
+        // production defaults to 200 ms so a stable lead does not re-prime.
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20, reprimeHysteresisMs = 20)
         jb.setManualTargetMs(20) // target 4 packets, hysteresis 4 packets
 
         repeat(4) { offer(jb, it) }
@@ -290,6 +292,26 @@ class ProtocolAndJitterBufferTest {
         val nextTs = jb.pollNextFrame(out)
         assertTrue(nextTs >= 0L)
         assertEquals(8, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun stableBacklogDoesNotRePrime() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20) // default 200 ms hysteresis
+        jb.setManualTargetMs(10) // 2 packets
+
+        repeat(2) { offer(jb, it) }
+        val out = ByteArray(frameBytes)
+        repeat(2) { assertTrue(jb.pollNextFrame(out) >= 0L) }
+        assertEquals(1, out[0].toInt() and 0xFF)
+
+        // A stable ~70-75 ms lead must not re-prime or insert a crossfade.
+        for (s in 2..17) offer(jb, s)
+
+        assertEquals(0L, jb.getRePrimeCount())
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(2, ts / frameNs)
+        assertEquals(2, out[0].toInt() and 0xFF)
     }
 
     @Test

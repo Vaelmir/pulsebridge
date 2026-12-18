@@ -20,13 +20,16 @@ class AdaptiveJitterBuffer(
     private val packetBytes: Int = ProtocolConstants.PRIMARY_PAYLOAD_BYTES,
     private val packetDurationMs: Int = 5,
     private val autoFloorMs: Int = DEFAULT_AUTO_FLOOR_MS,
+    private val reprimeHysteresisMs: Int = DEFAULT_REPRIME_HYSTERESIS_MS,
+    private val reprimeCooldownMs: Long = DEFAULT_REPRIME_COOLDOWN_MS,
     private val logger: ((String, String) -> Unit)? = null
 ) {
     companion object {
         val ALLOWED_TARGETS_MS = listOf(5, 10, 15, 20, 30, 50)
         const val DEFAULT_TARGET_MS = 15
         const val DEFAULT_AUTO_FLOOR_MS = 20
-        const val REPRIME_HYSTERESIS_MS = 20
+        const val DEFAULT_REPRIME_HYSTERESIS_MS = 200
+        const val DEFAULT_REPRIME_COOLDOWN_MS = 1500L
         const val SEQ_JUMP_PACKETS = 100
         const val MAX_CONCEAL_FRAMES = 40
         private const val SEQUENCE_MASK = 0xFFFF_FFFFL
@@ -65,6 +68,7 @@ class AdaptiveJitterBuffer(
     private var suppressNextCrossfade = false
     private var pendingReplayCrossfade = false
     private var stallLogged = false
+    private var lastBacklogRePrimeNs = 0L
 
     // Telemetry counters
     private var totalExpectedPackets = 0L
@@ -147,6 +151,7 @@ class AdaptiveJitterBuffer(
             suppressNextCrossfade = false
             pendingReplayCrossfade = false
             stallLogged = false
+            lastBacklogRePrimeNs = 0L
             lastFrame.fill(0)
             totalExpectedPackets = 0L
             receivedInWindow = 0L
@@ -217,14 +222,16 @@ class AdaptiveJitterBuffer(
                         highestReceivedSequence = sequence
                     }
 
-                    // Backlog hysteresis: if the queue grows past target + 20 ms,
-                    // fast-forward the cursor to the target window and re-prime with
-                    // a crossfade instead of letting latency climb.
+                    // Backlog hysteresis: only fast-forward on a large, sustained backlog
+                    // (target + 200 ms by default). A stable lead near the target must
+                    // not re-prime repeatedly; each re-prime inserts an audible crossfade.
                     if (primed) {
                         val targetPackets = getTargetPackets()
-                        val hysteresisPackets = REPRIME_HYSTERESIS_MS / packetDurationMs
+                        val hysteresisPackets = reprimeHysteresisMs / packetDurationMs
                         val lead = PacketCodec.compareSequence(highestReceivedSequence, nextPlaySequence)
-                        if (lead > targetPackets + hysteresisPackets) {
+                        val nowNs = System.nanoTime()
+                        val cooldownReady = nowNs - lastBacklogRePrimeNs >= reprimeCooldownMs * 1_000_000L
+                        if (lead > targetPackets + hysteresisPackets && cooldownReady) {
                             val windowStart = (highestReceivedSequence - targetPackets) and SEQUENCE_MASK
                             var newPlaySequence = -1L
                             for (slot in slots) {
@@ -245,11 +252,13 @@ class AdaptiveJitterBuffer(
                                 pendingReplayCrossfade = true
                                 gapFrames = 0
                                 suppressNextCrossfade = false
+                                lastBacklogRePrimeNs = nowNs
                                 rePrimeCount++
                                 logEvent(
                                     "Jitter",
                                     "Re-prime (backlog hysteresis) seq=$newPlaySequence " +
-                                        "highest=$highestReceivedSequence lead=${lead + 1} target=$targetPackets"
+                                        "highest=$highestReceivedSequence lead=${lead}pk/${lead * packetDurationMs}ms " +
+                                        "threshold=${(targetPackets + hysteresisPackets) * packetDurationMs}ms target=$targetMs"
                                 )
                             }
                         }

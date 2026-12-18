@@ -16,16 +16,16 @@ Status: implemented in `AdaptiveJitterBuffer.kt`, covered by 13 unit tests (13/1
 
 - `AdaptiveJitterBuffer.kt` now separates initial priming from steady playout: a queue exhaustion no longer clears `playoutPrimed`, so ordinary late packets/stalls keep outputting the last real frame instead of waiting for a full target backlog and inserting ~50 ms of silence.
 - Concealment stores the last real 960-byte frame. A single isolated loss crossfades the held frame into the next real frame over the full 5 ms; a run of consecutive losses holds the last frame and crossfades briefly when audio resumes. A stall longer than 40 frames (200 ms) fades to silence and logs once, without advancing the playout cursor.
-- Re-prime only on a sequence jump (>100 packets, sender restart) or when the backlog exceeds target + 20 ms hysteresis. Both paths purge the stale window, re-prime with a full-frame crossfade from the last real frame, and log the cause, sequences, backlog, and target. The old aggressive cap (target + 5 packets) was replaced.
+- Re-prime only on a sequence jump (>100 packets, sender restart) or when a large/sustained backlog exceeds `target + 200 ms` (default), with a 1.5 s cooldown. A stable lead near the target must not re-prime; the previous 20 ms hysteresis re-prime'd every 0.3–1.5 s on a steady ~75 ms USB lead (the Morse-like gating). Both paths purge the stale window, re-prime with a full-frame crossfade from the last real frame, and log the cause, sequences, lead, threshold, and target. The old aggressive cap (target + 5 packets) was replaced.
 - Adaptive auto-stepping has a 20 ms Wi-Fi floor (10 ms on USB/wired, set by `ReceiverNetworkEngine` per transport) and manual targets remain available. Selecting a preset disables auto-stepping and syncs the UI; re-enabling auto resumes from the current target. The auto floor is not applied to manual choices.
 - The hot poll path now only copies frame data/updates counters under the lock; float mixing is confined to the rare PLC/crossfade paths. `getMaxLockHoldMicros`/`getAvgLockHoldMicros` expose lock-hold diagnostics for the matrix, and re-prime/stall/step events are logged through `DiagnosticLogBuffer`.
-- Unit tests cover initial priming, queue-exhaustion hold, isolated-loss crossfade, consecutive-loss hold/resume, sequence-jump re-prime, backlog-hysteresis re-prime, auto floor, manual override, and floor snapping. All 13 tests pass.
+- Unit tests cover initial priming, queue-exhaustion hold, isolated-loss crossfade, consecutive-loss hold/resume, sequence-jump re-prime, backlog-hysteresis re-prime (with a small test hysteresis), stable-backlog no-re-prime, auto floor, manual override, and floor snapping. All 14 tests pass.
 
 ## Acceptance status
 
 - Unit-tested: initial priming, exhaustion/hold, isolated crossfade, consecutive hold, jump re-prime, hysteresis re-prime, auto floor, manual overrides, and floor snapping.
 - Lock scope: hot path reduced (copies/counters only; cold-path mixing is rare). SPSC/Oboe migration remains deferred; lock-hold metrics are exposed for the on-device matrix.
-- On-device matrix: pending device reconnect. The Windows sender was not modified for this change.
+- On-device matrix: Wi-Fi 50 ms and USB 10 ms test-tone runs completed with 0 underruns / 0 late / 0 loss and ~200 pkt/s. The USB diagnostic log shows 0 backlog and 0 sequence-jump re-primes after the fix (previously ~1 per 0.3–1.5 s on a ~75 ms lead). Bluetooth not run. The Windows sender was not modified.
 
 ## Nuances / corrections
 
@@ -45,7 +45,7 @@ The thread separation is already in place. The remaining receiver-side risk is t
 
 - On queue exhaustion after playback has started, continue outputting PLC/repeat instead of setting `playoutPrimed = false`.
 - Keep a separate initial-priming state so the first start still waits for the target backlog, but a temporary drain does not reset priming.
-- Re-prime only on a genuine discontinuity: a large sequence jump/sender restart, or a recovered backlog exceeding `target + hysteresis` (for example, target + 20 ms). Do not re-prime for one isolated late packet.
+- Re-prime only on a genuine discontinuity: a large sequence jump/sender restart, or a recovered backlog exceeding `target + 200 ms` (default) with a 1.5 s cooldown. A stable lead near the target must not re-prime; the earlier 20 ms threshold re-prime'd on a steady ~75 ms USB lead and caused the Morse-like gating. Do not re-prime for one isolated late packet.
 - Re-prime with a crossfade from the last PLC/repeated frame to the first real frame (start with a one-frame crossfade; extend if needed).
 - Log every re-prime event: cause (sequence jump vs backlog hysteresis), previous/next sequence, backlog, PLC/silence duration, and the crossfade. Expose counters/events so the cutoff can be correlated with logs.
 - If a long stall persists, optionally fade to silence after a defined threshold and log it; do not make that the normal PLC behavior.
