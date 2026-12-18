@@ -95,4 +95,4 @@ Recommended matrix: Wi-Fi + built-in speaker, USB ADB + built-in speaker, Wi-Fi 
 - Auto step-down respects the Wi-Fi 20 ms floor; manual 5/10/15 ms remain available.
 - Lock scope reduced and/or a lock-free SPSC handoff implemented/measured; contention/re-prime metrics compared.
 - Unit tests cover: initial priming, queue exhaustion/PLC, isolated loss + crossfade, consecutive loss hold, sequence-jump re-prime, backlog-hysteresis re-prime, auto floor, and manual target overrides.
-- Manual/USB/Wi-Fi/Bluetooth matrix verified; signed rebuild/release plan noted (the current v1.0.0 remains the prior signed build until the next release).
+- Manual/USB/Wi-Fi/Bluetooth matrix: pending device reconnect. The signed v1.0.0 has been rebuilt with these changes and the GitHub release updated; on-device verification is the remaining step.
