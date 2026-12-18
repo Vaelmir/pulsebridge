@@ -87,6 +87,12 @@ Use the repo's USB ADB reverse transport as a control alongside Wi-Fi and output
 
 Recommended matrix: Wi-Fi + built-in speaker, USB ADB + built-in speaker, Wi-Fi + Bluetooth, USB ADB + Bluetooth; auto adaptive off, 50 ms target, log re-prime/PLC/silence events, and compare the sender/receiver metrics. The current test phone’s JBL only supports SBC 44.1 kHz, so Bluetooth results should be treated separately.
 
+## Device observations
+
+- Infinix X6852 (Note 40 5G): compatible, but may stutter/have static noise. Reported as a device/output-specific issue; not yet isolated to output route, `AudioTrack` mode, or sample-rate handling.
+- Vivo V2543: no static issue observed.
+- Do not attribute the Infinix static to the jitter buffer without checking re-prime/PLC/silence logs and the output route; treat it as a device/output limitation unless isolation shows otherwise.
+
 ## Acceptance criteria for the next code change
 
 - No full-drain re-prime/“wait for target” silence for ordinary late packets; PLC/repeat continues.
