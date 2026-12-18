@@ -3,6 +3,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptDir
 $DistDir = Join-Path $RepoRoot "dist\android"
 $TargetDebugApk = Join-Path $DistDir "PulseBridge-debug.apk"
+$TargetReleaseApk = Join-Path $DistDir "PulseBridge.apk"
 
 Push-Location $ScriptDir
 try {
@@ -17,18 +18,35 @@ try {
 
     Write-Host "Running Android unit tests..." -ForegroundColor Cyan
     & $GradleCmd :app:testDebugUnitTest
-
-    Write-Host "Building Android debug APK..." -ForegroundColor Cyan
-    & $GradleCmd :app:assembleDebug
-
-    $BuiltApk = Join-Path $ScriptDir "app\build\outputs\apk\debug\app-debug.apk"
-    if (-not (Test-Path $BuiltApk)) {
-        throw "Expected APK not found at $BuiltApk"
+    if (Test-Path ".\keystore.properties") {
+        & $GradleCmd :app:testReleaseUnitTest
     }
 
-    New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-    Copy-Item -Force $BuiltApk $TargetDebugApk
-    Write-Host "Copied debug APK to: $TargetDebugApk" -ForegroundColor Green
+    if (Test-Path ".\keystore.properties") {
+        Write-Host "Building signed release APK..." -ForegroundColor Cyan
+        & $GradleCmd :app:assembleRelease
+
+        $BuiltApk = Join-Path $ScriptDir "app\build\outputs\apk\release\app-release.apk"
+        if (-not (Test-Path $BuiltApk)) {
+            throw "Expected signed release APK not found at $BuiltApk"
+        }
+
+        New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+        Copy-Item -Force $BuiltApk $TargetReleaseApk
+        Write-Host "Copied signed release APK to: $TargetReleaseApk" -ForegroundColor Green
+    } else {
+        Write-Host "Building Android debug APK..." -ForegroundColor Cyan
+        & $GradleCmd :app:assembleDebug
+
+        $BuiltApk = Join-Path $ScriptDir "app\build\outputs\apk\debug\app-debug.apk"
+        if (-not (Test-Path $BuiltApk)) {
+            throw "Expected APK not found at $BuiltApk"
+        }
+
+        New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+        Copy-Item -Force $BuiltApk $TargetDebugApk
+        Write-Host "Copied debug APK to: $TargetDebugApk" -ForegroundColor Green
+    }
 }
 finally {
     Pop-Location
