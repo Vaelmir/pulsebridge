@@ -70,3 +70,10 @@ pulsebridge/
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+## Public release
+
+- Source: https://github.com/Vaelmir/pulsebridge
+- Releases: https://github.com/Vaelmir/pulsebridge/releases
+
+The release binaries are built with the PulseBridge logo: the Windows executable icon and the Android adaptive/legacy launcher icons. The Android APK in the release is a debug build; the Windows executable is self-contained and unsigned.
