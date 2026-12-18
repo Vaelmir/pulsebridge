@@ -42,6 +42,8 @@ public partial class App : System.Windows.Application
         {
             _mainWindow.Show();
         }
+
+        _ = _viewModel.CheckForUpdatesAsync(true);
     }
 
     private void ShutdownApplication()

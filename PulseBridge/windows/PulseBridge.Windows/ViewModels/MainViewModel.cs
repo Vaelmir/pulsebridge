@@ -1,4 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using PulseBridge.Windows.Services;
 using System.ComponentModel;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -9,7 +14,6 @@ using System.Windows.Threading;
 using PulseBridge.Core.Protocol;
 using PulseBridge.Windows.Audio;
 using PulseBridge.Windows.Networking;
-using PulseBridge.Windows.Services;
 
 namespace PulseBridge.Windows.ViewModels;
 
@@ -57,6 +61,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _streamingFormatText = "48,000 Hz · 2 ch · PCM16 LE (5 ms)";
     private string _usbStatusText = "No USB ADB tunnel active";
     private string _statusMessage = "Ready";
+    private string _updateStatus = "Up to date";
 
     public ObservableCollection<AudioEndpointInfo> AudioEndpoints { get; } = [];
     public ObservableCollection<string> RecentLogs { get; } = [];
@@ -67,6 +72,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand RefreshEndpointsCommand { get; }
     public RelayCommand SetupUsbCommand { get; }
     public RelayCommand ExportLogsCommand { get; }
+    public RelayCommand CheckForUpdatesCommand { get; }
 
     public MainViewModel(AppSettings settings, DiagnosticLogger logger, StreamingCoordinator coordinator, TrayService trayService)
     {
@@ -84,6 +90,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RefreshEndpointsCommand = new RelayCommand(RefreshEndpoints);
         SetupUsbCommand = new RelayCommand(SetupUsbAdb);
         ExportLogsCommand = new RelayCommand(ExportDiagnosticLog);
+        CheckForUpdatesCommand = new RelayCommand(async () => await CheckForUpdatesAsync(false));
 
         _logger.EntryAdded += entry =>
         {
@@ -123,7 +130,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string AppVersion => "v1.0.0";
+    public string AppVersion => "v" + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0");
     public bool IsStreaming => _coordinator.IsStreaming;
     public bool IsTestToneEnabled => _coordinator.CaptureEngine.IsTestToneEnabled;
 
@@ -225,6 +232,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string StreamingFormatText { get => _streamingFormatText; private set { _streamingFormatText = value; OnPropertyChanged(); } }
     public string UsbStatusText { get => _usbStatusText; private set { _usbStatusText = value; OnPropertyChanged(); } }
     public string StatusMessage { get => _statusMessage; private set { _statusMessage = value; OnPropertyChanged(); } }
+    public string UpdateStatus { get => _updateStatus; private set { _updateStatus = value; OnPropertyChanged(); } }
 
     public void StartStreaming()
     {
@@ -312,6 +320,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             StatusMessage = $"Failed to export log: {ex.Message}";
+        }
+    }
+
+    public async Task CheckForUpdatesAsync(bool automatic)
+    {
+        try
+        {
+            UpdateStatus = "Checking for updates...";
+            var update = await new UpdateService().CheckLatestAsync();
+            if (update is null)
+            {
+                UpdateStatus = $"Up to date ({AppVersion})";
+                if (!automatic)
+                    System.Windows.MessageBox.Show($"PulseBridge {AppVersion} is up to date.", "PulseBridge", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var answer = System.Windows.MessageBox.Show(
+                $"A newer PulseBridge ({update.Version}) is available (current: {AppVersion}).\n\nDownload and install it now? The app will restart.",
+                "PulseBridge Update Available",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes)
+            {
+                UpdateStatus = $"Update {update.Version} available";
+                return;
+            }
+
+            UpdateStatus = "Downloading and verifying update...";
+            var dir = Path.Combine(Path.GetTempPath(), "PulseBridgeUpdate");
+            var newExe = await UpdateService.DownloadVerifiedAsync(update, dir);
+
+            _coordinator.StopStreaming();
+            UpdateService.ApplyAndRestart(newExe);
+            System.Windows.Application.Current?.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = $"Update check failed: {ex.Message}";
+            if (!automatic)
+                System.Windows.MessageBox.Show($"Could not check for updates:\n{ex.Message}", "PulseBridge Update", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

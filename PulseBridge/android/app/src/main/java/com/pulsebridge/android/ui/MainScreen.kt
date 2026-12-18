@@ -40,8 +40,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -63,6 +65,7 @@ import com.pulsebridge.android.audio.AudioEngineHolder
 import com.pulsebridge.android.audio.ReceiverUiState
 import com.pulsebridge.android.network.ConnectionState
 import com.pulsebridge.android.network.TransportMode
+import com.pulsebridge.android.update.RemoteUpdate
 import java.util.Locale
 
 private val BgCanvas = Color(0xFF0E1116)
@@ -81,6 +84,7 @@ fun PulseBridgeMainScreen(
     onExportLogs: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val update by viewModel.updateState.collectAsState()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -101,6 +105,19 @@ fun PulseBridgeMainScreen(
             SettingsCard(state, viewModel, onExportLogs)
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    when (val current = update) {
+        is UpdateState.Available -> UpdateDialog(
+            update = current.update,
+            onInstall = { viewModel.installUpdate(current.update) },
+            onDismiss = { viewModel.dismissUpdate() }
+        )
+        is UpdateState.Error -> ErrorDialog(
+            message = current.message,
+            onDismiss = { viewModel.dismissUpdate() }
+        )
+        else -> Unit
     }
 }
 
@@ -503,7 +520,44 @@ private fun SettingsCard(
         OutlinedButton(onClick = onExportLogs, modifier = Modifier.fillMaxWidth()) {
             Text("Export Diagnostic Log")
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(onClick = { viewModel.checkForUpdate() }, modifier = Modifier.fillMaxWidth()) {
+            Text("Check for Updates")
+        }
     }
+}
+
+@Composable
+private fun UpdateDialog(
+    update: RemoteUpdate,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update available: ${update.versionName}") },
+        text = {
+            Text(update.notes?.ifBlank { null } ?: "A new version of PulseBridge is available.")
+        },
+        confirmButton = {
+            TextButton(onClick = onInstall) { Text("Update") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Later") }
+        }
+    )
+}
+
+@Composable
+private fun ErrorDialog(message: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update") },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("OK") }
+        }
+    )
 }
 
 @Composable
