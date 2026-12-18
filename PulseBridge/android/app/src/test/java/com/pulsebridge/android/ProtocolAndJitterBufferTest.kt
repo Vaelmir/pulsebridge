@@ -14,6 +14,30 @@ import org.junit.Test
 import java.util.UUID
 
 class ProtocolAndJitterBufferTest {
+    private val frameBytes = 960
+    private val frameNs = 5_000_000L
+
+    private fun packet(sequence: Int): ByteArray = ByteArray(frameBytes) { sequence.toByte() }
+
+    private fun offer(jb: AdaptiveJitterBuffer, sequence: Int) {
+        val captureNs = sequence.toLong() * frameNs
+        jb.offerPacket(sequence.toLong(), captureNs, captureNs + sequence, packet(sequence), 0, frameBytes)
+    }
+
+    private fun feedClean(jb: AdaptiveJitterBuffer, frames: Int) {
+        val out = ByteArray(frameBytes)
+        var seq = 0L
+        repeat(jb.getTargetPackets()) {
+            offer(jb, seq.toInt())
+            seq++
+        }
+        repeat(frames) {
+            jb.pollNextFrame(out)
+            offer(jb, seq.toInt())
+            seq++
+        }
+    }
+
     @Test
     fun headerSerializationAndDeserializationMatchesSpec() {
         val sid = UUID.fromString("11223344-5566-7788-99aa-bbccddeeff00")
@@ -89,7 +113,7 @@ class ProtocolAndJitterBufferTest {
     @Test
     fun singlePacketDropDoesNotPermanentlyIncreaseTargetLatency() {
         val jb = AdaptiveJitterBuffer()
-        jb.autoAdaptive = true
+        jb.setAutoAdaptive(true)
         jb.setManualTargetMs(15)
 
         val pkt = ByteArray(960) { 1 }
@@ -102,7 +126,205 @@ class ProtocolAndJitterBufferTest {
         val out = ByteArray(960)
         jb.pollNextFrame(out) // 0
         jb.pollNextFrame(out) // 1
-        jb.pollNextFrame(out) // missing 2 -> PLC fade
+        jb.pollNextFrame(out) // missing 2 -> crossfade/PLC
         assertEquals(15, jb.getTargetMs())
+    }
+
+    @Test
+    fun initialPrimingWaitsForTargetBacklog() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20) // 4 packets to prime
+
+        val out = ByteArray(frameBytes)
+        offer(jb, 0)
+        offer(jb, 1)
+        offer(jb, 2)
+
+        assertEquals(-1L, jb.pollNextFrame(out))
+        assertTrue(out.contentEquals(ByteArray(frameBytes)))
+
+        offer(jb, 3)
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(0, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun queueExhaustionHoldsLastFrameInsteadOfSilence() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20)
+
+        repeat(4) { offer(jb, it) }
+        val out = ByteArray(frameBytes)
+        repeat(4) { assertTrue(jb.pollNextFrame(out) >= 0L) }
+        assertEquals(3, out[0].toInt() and 0xFF)
+
+        repeat(10) {
+            assertEquals(-1L, jb.pollNextFrame(out))
+            assertTrue(out.contentEquals(packet(3)))
+        }
+    }
+
+    @Test
+    fun isolatedLossCrossfadesThenResumes() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20)
+
+        offer(jb, 0)
+        offer(jb, 1)
+        offer(jb, 2)
+        offer(jb, 4) // sequence 3 is lost
+
+        val out = ByteArray(frameBytes)
+        assertTrue(jb.pollNextFrame(out) >= 0L)
+        assertEquals(0, out[0].toInt() and 0xFF)
+        assertTrue(jb.pollNextFrame(out) >= 0L)
+        assertEquals(1, out[0].toInt() and 0xFF)
+        assertTrue(jb.pollNextFrame(out) >= 0L)
+        assertEquals(2, out[0].toInt() and 0xFF)
+
+        // Missing 3: crossfade from frame 2 into frame 4, not silence and not a hard copy.
+        assertEquals(-1L, jb.pollNextFrame(out))
+        assertFalse(out.contentEquals(packet(2)))
+        assertFalse(out.contentEquals(packet(4)))
+        assertFalse(out.contentEquals(ByteArray(frameBytes)))
+
+        // Frame 4 resumes in full after the one-frame crossfade.
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(4, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun consecutiveLossHoldsAndResumes() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20)
+
+        offer(jb, 0)
+        offer(jb, 1)
+        offer(jb, 2)
+        offer(jb, 6) // sequences 3, 4, 5 are lost
+        offer(jb, 7)
+        offer(jb, 8)
+
+        val out = ByteArray(frameBytes)
+        repeat(3) { assertTrue(jb.pollNextFrame(out) >= 0L) }
+        assertEquals(2, out[0].toInt() and 0xFF)
+
+        // First gap frame holds; subsequent gap frames keep holding the last real frame.
+        assertEquals(-1L, jb.pollNextFrame(out))
+        assertEquals(2, out[0].toInt() and 0xFF)
+        assertEquals(-1L, jb.pollNextFrame(out))
+        assertEquals(2, out[0].toInt() and 0xFF)
+        assertEquals(-1L, jb.pollNextFrame(out))
+        assertEquals(2, out[0].toInt() and 0xFF)
+
+        // Audio resumes with a short crossfade from the held frame into the next real frame.
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(6, ts / frameNs)
+        assertFalse(out.contentEquals(packet(2)))
+        assertFalse(out.contentEquals(packet(6)))
+
+        // The frame after the gap plays in full.
+        val nextTs = jb.pollNextFrame(out)
+        assertTrue(nextTs >= 0L)
+        assertEquals(7, nextTs / frameNs)
+        assertEquals(7, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun sequenceJumpRePrimingCrossfades() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20)
+
+        repeat(4) { offer(jb, it) }
+        val out = ByteArray(frameBytes)
+        repeat(4) { assertTrue(jb.pollNextFrame(out) >= 0L) }
+        assertEquals(3, out[0].toInt() and 0xFF)
+
+        // Sender restart: jump far ahead.
+        offer(jb, 1000)
+        offer(jb, 1001)
+        offer(jb, 1002)
+        offer(jb, 1003)
+
+        // Re-prime with a full-frame crossfade from the last old frame.
+        // The crossfaded frame is still real audio, so it reports its capture time.
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(1000, ts / frameNs)
+        assertFalse(out.contentEquals(packet(3)))
+        assertFalse(out.contentEquals(packet(1000)))
+        assertFalse(out.contentEquals(ByteArray(frameBytes)))
+
+        val nextTs = jb.pollNextFrame(out)
+        assertTrue(nextTs >= 0L)
+        assertEquals(1001 and 0xFF, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun backlogHysteresisRePrime() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setManualTargetMs(20) // target 4 packets, hysteresis 4 packets
+
+        repeat(4) { offer(jb, it) }
+        val out = ByteArray(frameBytes)
+        repeat(2) { assertTrue(jb.pollNextFrame(out) >= 0L) }
+        assertEquals(1, out[0].toInt() and 0xFF)
+
+        // Build a lead past target + hysteresis (8 packets); the re-prime fires at seq 11.
+        for (s in 4..13) offer(jb, s)
+
+        // Old packets below the target window were purged; the window starts at 7.
+        assertEquals(7, jb.getBufferedPackets())
+
+        // Re-prime with a crossfade from frame 1 into the new window (starts at 7).
+        val ts = jb.pollNextFrame(out)
+        assertTrue(ts >= 0L)
+        assertEquals(7, ts / frameNs)
+        assertFalse(out.contentEquals(packet(1)))
+        assertFalse(out.contentEquals(packet(7)))
+        assertFalse(out.contentEquals(ByteArray(frameBytes)))
+
+        val nextTs = jb.pollNextFrame(out)
+        assertTrue(nextTs >= 0L)
+        assertEquals(8, out[0].toInt() and 0xFF)
+    }
+
+    @Test
+    fun autoFloorPreventsStepDownBelowTwentyMs() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setAutoAdaptive(true)
+        jb.setManualTargetMs(30)
+        jb.setAutoAdaptive(true)
+
+        feedClean(jb, 2400)
+
+        assertEquals(20, jb.getTargetMs())
+    }
+
+    @Test
+    fun manualTargetFreezesAutoStepping() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 5)
+        jb.setAutoAdaptive(true)
+        jb.setManualTargetMs(15)
+
+        feedClean(jb, 2400)
+
+        assertEquals(15, jb.getTargetMs())
+    }
+
+    @Test
+    fun autoFloorSnapsTargetAndManualOverrideProtectsIt() {
+        val jb = AdaptiveJitterBuffer(autoFloorMs = 20)
+        jb.setAutoAdaptive(true)
+        assertEquals(15, jb.getTargetMs())
+
+        jb.setAutoFloorMs(20)
+        assertEquals(20, jb.getTargetMs())
+
+        jb.setManualTargetMs(10)
+        assertEquals(10, jb.getTargetMs())
     }
 }

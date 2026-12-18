@@ -175,6 +175,7 @@ class ReceiverNetworkEngine(
         currentTransport = TransportMode.WIFI_UDP
         manualDisconnect.set(false)
         active.set(true)
+        jitterBuffer.setAutoFloorMs(20)
         jitterBuffer.reset()
         publishState(ConnectionState.CONNECTING, "Connecting to $targetHostIp:$targetPort...")
 
@@ -191,6 +192,7 @@ class ReceiverNetworkEngine(
         currentTransport = TransportMode.USB_ADB
         manualDisconnect.set(false)
         active.set(true)
+        jitterBuffer.setAutoFloorMs(10)
         jitterBuffer.reset()
         publishState(ConnectionState.CONNECTING, "Connecting via USB ADB reverse...")
 

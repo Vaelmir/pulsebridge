@@ -63,7 +63,7 @@ object AudioEngineHolder {
         if (initialized) return
         val appCtx = context.applicationContext
         logger = DiagnosticLogBuffer()
-        jitterBuffer = AdaptiveJitterBuffer()
+        jitterBuffer = AdaptiveJitterBuffer(logger = { category, message -> logger.log(category, message) })
         audioPlayer = LowLatencyAudioPlayer(appCtx, jitterBuffer, logger) { routeInfo ->
             _uiState.update {
                 it.copy(
@@ -136,11 +136,12 @@ object AudioEngineHolder {
 
     fun setTargetBufferMs(ms: Int) {
         jitterBuffer.setManualTargetMs(ms)
-        _uiState.update { it.copy(targetBufferMs = jitterBuffer.getTargetMs()) }
+        jitterBuffer.setAutoAdaptive(false)
+        _uiState.update { it.copy(targetBufferMs = jitterBuffer.getTargetMs(), autoBufferEnabled = false) }
     }
 
     fun setAutoBufferEnabled(enabled: Boolean) {
-        jitterBuffer.autoAdaptive = enabled
+        jitterBuffer.setAutoAdaptive(enabled)
         _uiState.update { it.copy(autoBufferEnabled = enabled) }
     }
 
