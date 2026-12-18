@@ -1,0 +1,6 @@
+{
+  "name": "PulseBridge",
+  "description": "Ultra-low-latency local-network Windows-to-Android system audio streaming system (native Windows WPF sender and native Android Jetpack Compose receiver).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
