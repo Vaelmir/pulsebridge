@@ -116,12 +116,7 @@ Then build the release APK:
 2. Allow UDP port `39200` in **Windows Defender Firewall** (see Section 6).
 3. Launch `PulseBridge.exe` on Windows, choose your playback endpoint (or keep **Default Playback Device**), and click **Start Streaming**.
    - To verify audio without playing media on Windows, click **Test Tone (1 kHz)**.
-4. Launch **PulseBridge** on Android and tap **Scan LAN** (or enter the Windows PC's local IP address shown in the Windows UI) and tap **Connect Wi-Fi**.
-
-### Option B: Optional USB Transport (`ADB Reverse`)
-1. Connect the phone to the PC over USB and enable **USB Debugging**.
-2. On Windows PulseBridge, click **Enable USB ADB Reverse** (runs `adb reverse tcp:39201 tcp:39201`).
-3. On Android PulseBridge, tap **Connect USB ADB**.
+4. Launch **PulseBridge** on Android. It scans automatically and connects to the only discovered Windows sender. If multiple senders are found, tap the desired host; otherwise enter the Windows PC's local IP and tap **Connect**.
 
 ---
 

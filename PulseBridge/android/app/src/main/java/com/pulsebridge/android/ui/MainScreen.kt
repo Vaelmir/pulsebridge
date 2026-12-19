@@ -334,7 +334,7 @@ private fun ConnectionCard(
                 fontWeight = FontWeight.SemiBold
             )
             OutlinedButton(
-                onClick = viewModel::scanForComputers,
+                onClick = { viewModel.scanForComputers(autoConnect = true) },
                 enabled = !state.isScanning
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -388,27 +388,28 @@ private fun ConnectionCard(
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        val soleHost = state.discoveredHosts.singleOrNull { !it.busy }
+        val canConnect = !isActive && (state.manualIp.isNotBlank() || soleHost != null)
+        Button(
+            onClick = {
+                val ip = state.manualIp.trim()
+                if (ip.isNotBlank()) {
+                    viewModel.connectManualIp()
+                } else {
+                    soleHost?.let { viewModel.connectToHost(it) }
+                }
+            },
+            enabled = canConnect,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Button(
-                onClick = viewModel::connectManualIp,
-                enabled = state.manualIp.isNotBlank() && !isActive,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Connect Wi-Fi")
-            }
-
-            OutlinedButton(
-                onClick = viewModel::connectUsb,
-                enabled = !isActive,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Connect USB ADB")
-            }
+            Text("Connect")
         }
+        Text(
+            text = "Auto-connects to the only sender found. Enter an IP to connect manually.",
+            color = TextMuted,
+            fontSize = 11.sp
+        )
 
         if (isActive) {
             Spacer(modifier = Modifier.height(8.dp))

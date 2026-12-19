@@ -90,7 +90,7 @@ Recommended matrix: Wi-Fi + built-in speaker, USB ADB + built-in speaker, Wi-Fi 
 ## Device observations
 
 - Infinix X6852 (Note 40 5G): compatible, but may stutter/have static noise. Reported as a device/output-specific issue; not yet isolated to output route, `AudioTrack` mode, or sample-rate handling.
-- Vivo V2543: no static issue observed, but jitter reaches 6-7 ms with 1.1% packet loss. This is separate from the Infinix static issue and points to network/transport or sender/route conditions rather than the receiver jitter buffer alone.
+- Vivo V2543: no static issue observed, but jitter reaches 6-7 ms with 1.1% packet loss. This is separate from the Infinix static issue and points to network/transport or sender/route conditions rather than the receiver jitter buffer alone. The receiver UI now auto-connects over Wi-Fi and no longer exposes Wi-Fi/ADB connect buttons; retest Vivo on Wi-Fi to confirm whether the previous metrics were USB-ADB-related.
 - Do not attribute the Infinix static to the jitter buffer without checking re-prime/PLC/silence logs and the output route; treat it as a device/output limitation unless isolation shows otherwise.
 
 ## Acceptance criteria for the next code change

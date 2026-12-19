@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.pulsebridge.android.audio.AudioEngineHolder
 import com.pulsebridge.android.audio.AudioReceiverService
 import com.pulsebridge.android.audio.ReceiverUiState
+import com.pulsebridge.android.network.ConnectionState
 import com.pulsebridge.android.protocol.DiscoveredHost
 import com.pulsebridge.android.protocol.ProtocolConstants
 import com.pulsebridge.android.update.RemoteUpdate
@@ -33,6 +34,8 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
+    private var autoConnectAttempted = false
+
     init {
         AudioEngineHolder.ensureInitialized(application)
         viewModelScope.launch(Dispatchers.Default) {
@@ -41,12 +44,25 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
                 delay(250L)
             }
         }
-        viewModelScope.launch { checkForUpdate(silent = true) }
+        viewModelScope.launch {
+            checkForUpdate(silent = true)
+        }
+        viewModelScope.launch {
+            delay(750L)
+            autoConnect()
+        }
     }
 
     val uiState: StateFlow<ReceiverUiState> = AudioEngineHolder.uiState
 
-    fun scanForComputers() {
+    fun autoConnect() {
+        if (autoConnectAttempted) return
+        autoConnectAttempted = true
+        if (uiState.value.connectionState != ConnectionState.DISCONNECTED) return
+        scanForComputers(autoConnect = true)
+    }
+
+    fun scanForComputers(autoConnect: Boolean = false) {
         val ctx = getApplication<Application>()
         AudioEngineHolder.ensureInitialized(ctx)
         if (uiState.value.isScanning) return
@@ -56,6 +72,12 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
             val found = AudioEngineHolder.networkEngine.scanForSenders()
             AudioEngineHolder.setDiscoveredHosts(found)
             AudioEngineHolder.setScanning(false)
+            if (autoConnect &&
+                found.size == 1 && !found[0].busy &&
+                uiState.value.connectionState == ConnectionState.DISCONNECTED
+            ) {
+                connectToHost(found[0])
+            }
         }
     }
 
@@ -83,15 +105,6 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
             AudioReceiverService.startUdp(ctx, ip, port)
         } else {
             AudioEngineHolder.networkEngine.connectUdp(ip, port)
-        }
-    }
-
-    fun connectUsb() {
-        val ctx = getApplication<Application>()
-        if (uiState.value.backgroundPlaybackEnabled) {
-            AudioReceiverService.startUsb(ctx)
-        } else {
-            AudioEngineHolder.networkEngine.connectUsbAdb()
         }
     }
 
