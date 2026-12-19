@@ -21,6 +21,8 @@ dotnet publish $Project `
     -p:EnableCompressionInSingleFile=true `
     -o $TempPublishDir
 
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 $PublishedExe = Join-Path $TempPublishDir "PulseBridge.exe"
 if (-not (Test-Path $PublishedExe)) {

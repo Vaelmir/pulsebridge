@@ -18,13 +18,16 @@ try {
 
     Write-Host "Running Android unit tests..." -ForegroundColor Cyan
     & $GradleCmd :app:testDebugUnitTest
+    if ($LASTEXITCODE -ne 0) { throw "debug unit tests failed" }
     if (Test-Path ".\keystore.properties") {
         & $GradleCmd :app:testReleaseUnitTest
+        if ($LASTEXITCODE -ne 0) { throw "release unit tests failed" }
     }
 
     if (Test-Path ".\keystore.properties") {
         Write-Host "Building signed release APK..." -ForegroundColor Cyan
         & $GradleCmd :app:assembleRelease
+        if ($LASTEXITCODE -ne 0) { throw "release APK build failed" }
 
         $BuiltApk = Join-Path $ScriptDir "app\build\outputs\apk\release\app-release.apk"
         if (-not (Test-Path $BuiltApk)) {
@@ -37,6 +40,7 @@ try {
     } else {
         Write-Host "Building Android debug APK..." -ForegroundColor Cyan
         & $GradleCmd :app:assembleDebug
+        if ($LASTEXITCODE -ne 0) { throw "debug APK build failed" }
 
         $BuiltApk = Join-Path $ScriptDir "app\build\outputs\apk\debug\app-debug.apk"
         if (-not (Test-Path $BuiltApk)) {
