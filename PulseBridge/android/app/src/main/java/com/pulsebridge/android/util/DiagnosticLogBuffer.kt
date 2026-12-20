@@ -14,7 +14,7 @@ class DiagnosticLogBuffer(private val maxEntries: Int = 1200) {
     }
 
     @Volatile
-    var enabled: Boolean = true
+    var enabled: Boolean = false
 
     fun log(category: String, message: String) {
         if (!enabled) return

@@ -116,7 +116,7 @@ Then build the release APK:
 2. Allow UDP port `39200` in **Windows Defender Firewall** (see Section 6).
 3. Launch `PulseBridge.exe` on Windows, choose your playback endpoint (or keep **Default Playback Device**), and click **Start Streaming**.
    - To verify audio without playing media on Windows, click **Test Tone (1 kHz)**.
-4. Launch **PulseBridge** on Android. It scans automatically and connects to the only discovered Windows sender. If multiple senders are found, tap the desired host; otherwise enter the Windows PC's local IP and tap **Connect**.
+4. Launch **PulseBridge** on Android. It scans automatically and connects to the only discovered Windows sender. If multiple senders are found, tap the desired host. There is no manual IP field.
 
 ---
 
@@ -136,7 +136,7 @@ Verify your Windows Wi-Fi network profile is set to **Private** (not Public).
 
 - **Phone does not discover PC on Scan LAN**:
   - Confirm Windows Firewall allows inbound UDP `39200` on Private profile.
-  - Some routers block UDP broadcast between wireless bands or enable AP Isolation. Use **Manual IP** in the Android app with the IP listed in Windows PulseBridge.
+  - Some routers block UDP broadcast between wireless bands or enable AP Isolation. Tap **Scan LAN** again and select the sender; if discovery still fails, use a direct 5 GHz/wired link or verify the Windows IP/firewall.
 - **Audio crackles or underruns increase**:
   - Switch PC or phone to 5 GHz Wi-Fi or move closer to the router.
   - On Android Settings, increase Buffer Target from `15 ms` to `20 ms` or `30 ms`, or keep **Automatic adaptive buffering** enabled.
@@ -144,6 +144,11 @@ Verify your Windows Wi-Fi network profile is set to **Private** (not Public).
   - Bluetooth A2DP/BLE adds codec and radio buffering delay on top of network/AudioTrack latency. Use the phone's built-in speaker, wired USB-C/3.5 mm headphones, or USB audio for lowest latency.
 - **Screen turns off and playback stops**:
   - Keep **Background playback service** enabled in Android PulseBridge and allow unrestricted battery usage for PulseBridge in Infinix XOS/Android Battery settings if aggressive OEM battery optimization kills background services.
+
+### Diagnostics
+
+- Diagnostic logging is off by default. Enable it only when troubleshooting.
+- **Export Diagnostic Log** asks whether to send the log to `angkool.dev@gmail.com`; choosing **Don't send** leaves the log local. If you choose **Send**, the email app opens with the log attached and the recipient prefilled.
 
 ---
 

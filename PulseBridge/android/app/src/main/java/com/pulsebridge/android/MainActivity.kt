@@ -34,12 +34,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                PulseBridgeMainScreen(
-                    viewModel = viewModel,
-                    onExportLogs = {
-                        startActivity(viewModel.exportDiagnosticLogIntent())
-                    }
-                )
+                PulseBridgeMainScreen(viewModel = viewModel)
             }
         }
     }

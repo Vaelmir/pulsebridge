@@ -3,6 +3,7 @@ package com.pulsebridge.android.ui
 import android.app.Application
 import android.content.Intent
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pulsebridge.android.audio.AudioEngineHolder
@@ -10,7 +11,6 @@ import com.pulsebridge.android.audio.AudioReceiverService
 import com.pulsebridge.android.audio.ReceiverUiState
 import com.pulsebridge.android.network.ConnectionState
 import com.pulsebridge.android.protocol.DiscoveredHost
-import com.pulsebridge.android.protocol.ProtocolConstants
 import com.pulsebridge.android.update.RemoteUpdate
 import com.pulsebridge.android.update.UpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -31,6 +32,10 @@ sealed interface UpdateState {
 }
 
 class ReceiverViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        const val DIAGNOSTIC_EMAIL = "angkool.dev@gmail.com"
+    }
+
     private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
@@ -81,22 +86,8 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateManualIp(ip: String) {
-        AudioEngineHolder.updateManualIp(ip)
-    }
-
     fun connectToHost(host: DiscoveredHost) {
-        AudioEngineHolder.updateManualIp(host.address)
         connectUdp(host.address, host.port)
-    }
-
-    fun connectManualIp() {
-        val raw = uiState.value.manualIp.trim()
-        if (raw.isEmpty()) return
-        val parts = raw.split(":")
-        val ip = parts[0]
-        val port = parts.getOrNull(1)?.toIntOrNull() ?: ProtocolConstants.DEFAULT_UDP_PORT
-        connectUdp(ip, port)
     }
 
     private fun connectUdp(ip: String, port: Int) {
@@ -120,16 +111,31 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
     fun setBackgroundPlaybackEnabled(enabled: Boolean) = AudioEngineHolder.setBackgroundPlaybackEnabled(enabled)
     fun setDiagnosticLoggingEnabled(enabled: Boolean) = AudioEngineHolder.setDiagnosticLoggingEnabled(enabled)
 
-    fun exportDiagnosticLogIntent(): Intent {
-        val logText = AudioEngineHolder.logger.exportText()
+    fun requestExportDiagnosticLog() {
+        AudioEngineHolder.setShowEmailDialog(true)
+    }
+
+    fun dismissEmailDialog() {
+        AudioEngineHolder.setShowEmailDialog(false)
+    }
+
+    fun sendDiagnosticLogEmail() {
+        val ctx = getApplication<Application>()
+        val logFile = File(ctx.cacheDir, "pulsebridge-diagnostic-log.txt")
+        logFile.writeText(AudioEngineHolder.logger.exportText())
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", logFile)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(DIAGNOSTIC_EMAIL))
             putExtra(Intent.EXTRA_SUBJECT, "PulseBridge Android Diagnostic Log")
-            putExtra(Intent.EXTRA_TEXT, logText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return Intent.createChooser(sendIntent, "Export PulseBridge Diagnostic Log").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+        val chooser = Intent.createChooser(sendIntent, "Send diagnostic log")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        AudioEngineHolder.setShowEmailDialog(false)
+        runCatching { ctx.startActivity(chooser) }
+            .onFailure { toast("No email app available.") }
     }
 
     fun checkForUpdate(silent: Boolean = false) {

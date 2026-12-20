@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SliderDefaults
@@ -57,7 +56,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulsebridge.android.audio.AdaptiveJitterBuffer
@@ -80,8 +78,7 @@ private val DangerRed = Color(0xFFEF4444)
 
 @Composable
 fun PulseBridgeMainScreen(
-    viewModel: ReceiverViewModel,
-    onExportLogs: () -> Unit
+    viewModel: ReceiverViewModel
 ) {
     val state by viewModel.uiState.collectAsState()
     val update by viewModel.updateState.collectAsState()
@@ -102,9 +99,17 @@ fun PulseBridgeMainScreen(
             PlaybackStatusCard(state, onVolumeChange = viewModel::setVolume)
             ConnectionCard(state, viewModel)
             PerformanceDashboardCard(state)
-            SettingsCard(state, viewModel, onExportLogs)
+            SettingsCard(state, viewModel)
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (state.showEmailDialog) {
+        DiagnosticLogEmailDialog(
+            email = ReceiverViewModel.DIAGNOSTIC_EMAIL,
+            onSend = viewModel::sendDiagnosticLogEmail,
+            onDismiss = viewModel::dismissEmailDialog
+        )
     }
 
     when (val current = update) {
@@ -353,7 +358,11 @@ private fun ConnectionCard(
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF10151C))
                             .border(1.dp, BorderSubtle, RoundedCornerShape(6.dp))
-                            .clickable { viewModel.connectToHost(host) }
+                            .clickable {
+                                if (state.connectionState == ConnectionState.DISCONNECTED && !host.busy) {
+                                    viewModel.connectToHost(host)
+                                }
+                            }
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -367,8 +376,16 @@ private fun ConnectionCard(
                             }
                         }
                         Text(
-                            text = if (host.busy) "Busy" else "Connect",
-                            color = if (host.busy) AccentAmber else AccentEmerald,
+                            text = when {
+                                state.connectionState == ConnectionState.CONNECTED && !host.busy -> "Connected"
+                                host.busy -> "Busy"
+                                else -> "Connect"
+                            },
+                            color = when {
+                                state.connectionState == ConnectionState.CONNECTED && !host.busy -> AccentEmerald
+                                host.busy -> AccentAmber
+                                else -> AccentEmerald
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -378,35 +395,12 @@ private fun ConnectionCard(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedTextField(
-            value = state.manualIp,
-            onValueChange = viewModel::updateManualIp,
-            label = { Text("Windows PC IP (e.g. 192.168.1.42)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        val soleHost = state.discoveredHosts.singleOrNull { !it.busy }
-        val canConnect = !isActive && (state.manualIp.isNotBlank() || soleHost != null)
-        Button(
-            onClick = {
-                val ip = state.manualIp.trim()
-                if (ip.isNotBlank()) {
-                    viewModel.connectManualIp()
-                } else {
-                    soleHost?.let { viewModel.connectToHost(it) }
-                }
-            },
-            enabled = canConnect,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Connect")
-        }
         Text(
-            text = "Auto-connects to the only sender found. Enter an IP to connect manually.",
+            text = if (state.connectionState == ConnectionState.CONNECTED) {
+                "Connected to a sender."
+            } else {
+                "Auto-connects to the only sender found. Tap a discovered host to connect manually."
+            },
             color = TextMuted,
             fontSize = 11.sp
         )
@@ -468,8 +462,7 @@ private fun PerformanceDashboardCard(state: ReceiverUiState) {
 @Composable
 private fun SettingsCard(
     state: ReceiverUiState,
-    viewModel: ReceiverViewModel,
-    onExportLogs: () -> Unit
+    viewModel: ReceiverViewModel
 ) {
     SectionCard {
         Text(
@@ -499,6 +492,11 @@ private fun SettingsCard(
         SettingSwitchRow("Automatic adaptive buffering", state.autoBufferEnabled, viewModel::setAutoBufferEnabled)
         SettingSwitchRow("Background playback service (screen off)", state.backgroundPlaybackEnabled, viewModel::setBackgroundPlaybackEnabled)
         SettingSwitchRow("Diagnostic logging", state.diagnosticLoggingEnabled, viewModel::setDiagnosticLoggingEnabled)
+        Text(
+            text = "Diagnostic logging is off by default. Enable only when troubleshooting.",
+            color = TextMuted,
+            fontSize = 11.sp
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = BorderSubtle)
@@ -518,7 +516,7 @@ private fun SettingsCard(
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(onClick = onExportLogs, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = viewModel::requestExportDiagnosticLog, modifier = Modifier.fillMaxWidth()) {
             Text("Export Diagnostic Log")
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -526,6 +524,27 @@ private fun SettingsCard(
             Text("Check for Updates")
         }
     }
+}
+
+@Composable
+private fun DiagnosticLogEmailDialog(
+    email: String,
+    onSend: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Send diagnostic log?") },
+        text = {
+            Text("Send the diagnostic log to $email? You can choose not to send it.")
+        },
+        confirmButton = {
+            TextButton(onClick = onSend) { Text("Send") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Don't send") }
+        }
+    )
 }
 
 @Composable

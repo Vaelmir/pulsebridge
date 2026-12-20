@@ -20,7 +20,6 @@ data class ReceiverUiState(
     val statusMessage: String = "Ready to scan or connect",
     val isScanning: Boolean = false,
     val discoveredHosts: List<DiscoveredHost> = emptyList(),
-    val manualIp: String = "",
     val outputRouteName: String = "Built-in speaker",
     val isBluetoothRoute: Boolean = false,
     val nativeOutputSampleRate: Int = 48_000,
@@ -37,7 +36,8 @@ data class ReceiverUiState(
     val underrunCount: Int = 0,
     val estimatedSubmissionDelayMs: Float = 0f,
     val backgroundPlaybackEnabled: Boolean = true,
-    val diagnosticLoggingEnabled: Boolean = true,
+    val diagnosticLoggingEnabled: Boolean = false,
+    val showEmailDialog: Boolean = false,
     val testToneDetected: Boolean = false
 )
 
@@ -125,7 +125,6 @@ object AudioEngineHolder {
         }
     }
 
-    fun updateManualIp(ip: String) = _uiState.update { it.copy(manualIp = ip) }
     fun setScanning(scanning: Boolean) = _uiState.update { it.copy(isScanning = scanning) }
     fun setDiscoveredHosts(hosts: List<DiscoveredHost>) = _uiState.update { it.copy(discoveredHosts = hosts) }
 
@@ -152,6 +151,10 @@ object AudioEngineHolder {
     fun setDiagnosticLoggingEnabled(enabled: Boolean) {
         logger.enabled = enabled
         _uiState.update { it.copy(diagnosticLoggingEnabled = enabled) }
+    }
+
+    fun setShowEmailDialog(show: Boolean) {
+        _uiState.update { it.copy(showEmailDialog = show) }
     }
 
     fun getPrimaryFormatSummary(): String =
