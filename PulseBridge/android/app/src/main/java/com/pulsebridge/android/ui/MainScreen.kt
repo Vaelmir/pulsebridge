@@ -116,6 +116,7 @@ fun PulseBridgeMainScreen(
         is UpdateState.Available -> UpdateDialog(
             update = current.update,
             onInstall = { viewModel.installUpdate(current.update) },
+            onOpenDownload = { viewModel.openApkDownload(current.update.apkUrl) },
             onDismiss = { viewModel.dismissUpdate() }
         )
         is UpdateState.Error -> ErrorDialog(
@@ -551,16 +552,30 @@ private fun DiagnosticLogEmailDialog(
 private fun UpdateDialog(
     update: RemoteUpdate,
     onInstall: () -> Unit,
+    onOpenDownload: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Update available: ${update.versionName}") },
         text = {
-            Text(update.notes?.ifBlank { null } ?: "A new version of PulseBridge is available.")
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(update.notes?.ifBlank { null } ?: "A new version of PulseBridge is available.")
+                Text(
+                    "If the in-app installer is blocked by your phone's security settings, use Download APK to install through your browser/file manager.",
+                    color = TextMuted,
+                    fontSize = 12.sp
+                )
+            }
         },
         confirmButton = {
-            TextButton(onClick = onInstall) { Text("Update") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenDownload) { Text("Download APK") }
+                TextButton(onClick = onInstall) { Text("Update in app") }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Later") }

@@ -149,6 +149,7 @@ Verify your Windows Wi-Fi network profile is set to **Private** (not Public).
 
 - Diagnostic logging is off by default. Enable it only when troubleshooting.
 - **Export Diagnostic Log** asks whether to send the log to `angkool.dev@gmail.com`; choosing **Don't send** leaves the log local. If you choose **Send**, the email app opens with the log attached and the recipient prefilled.
+- When an update is available, the update popup includes **Download APK**, which opens the direct APK in your browser. Use this if the in-app installer is blocked by unknown-sources/security settings; open the downloaded APK with Files/Chrome and allow that app.
 
 ---
 

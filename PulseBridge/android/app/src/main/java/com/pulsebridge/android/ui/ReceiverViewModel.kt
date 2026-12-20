@@ -2,6 +2,7 @@ package com.pulsebridge.android.ui
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -136,6 +137,14 @@ class ReceiverViewModel(application: Application) : AndroidViewModel(application
         AudioEngineHolder.setShowEmailDialog(false)
         runCatching { ctx.startActivity(chooser) }
             .onFailure { toast("No email app available.") }
+    }
+
+    fun openApkDownload(url: String) {
+        val ctx = getApplication<Application>()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(intent) }
+            .onFailure { toast("Could not open the download link.") }
     }
 
     fun checkForUpdate(silent: Boolean = false) {
