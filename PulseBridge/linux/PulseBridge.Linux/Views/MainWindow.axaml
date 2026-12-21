@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:PulseBridge.Linux.ViewModels"
+        x:Class="PulseBridge.Linux.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="PulseBridge — Linux System Audio Sender"
+        Width="880" Height="700"
+        MinWidth="760" MinHeight="560">
+
+    <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="14">
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Spacing="2">
+            <TextBlock Text="PulseBridge" FontSize="22" FontWeight="Bold" />
+            <TextBlock Text="{Binding AppVersion}" FontSize="12" Opacity="0.65" />
+        </StackPanel>
+
+        <!-- Capture source -->
+        <StackPanel Grid.Row="1" Spacing="6">
+            <TextBlock Text="Capture Source (system playback monitor)" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox Grid.Column="0"
+                          ItemsSource="{Binding AudioEndpoints}"
+                          SelectedItem="{Binding SelectedEndpoint}"
+                          HorizontalAlignment="Stretch" />
+                <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshEndpointsCommand}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="18" Opacity="0.8">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Format:" />
+                    <TextBlock Text="{Binding InputFormatText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Rate:" />
+                    <TextBlock Text="{Binding InputSampleRateText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Channels:" />
+                    <TextBlock Text="{Binding InputChannelCountText}" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Controls -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="12">
+            <Button Grid.Column="0" Content="Start Streaming" Command="{Binding StartStreamingCommand}" />
+            <Button Grid.Column="1" Content="Stop" Command="{Binding StopStreamingCommand}" />
+            <CheckBox Grid.Column="2"
+                      Content="1 kHz Test Tone"
+                      IsChecked="{Binding IsTestToneEnabled, Mode=OneWay}"
+                      Command="{Binding ToggleTestToneCommand}"
+                      VerticalAlignment="Center" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="Local IP:" Opacity="0.7" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding LocalIpAddresses}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="UDP Port:" Opacity="0.7" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding UdpPortText}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Telemetry -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="24">
+            <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Text="Sender" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Status:" Opacity="0.7" />
+                    <TextBlock Text="{Binding ConnectionStatus}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Device:" Opacity="0.7" />
+                    <TextBlock Text="{Binding ConnectedDeviceName}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Session:" Opacity="0.7" />
+                    <TextBlock Text="{Binding SessionDurationText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Send rate:" Opacity="0.7" />
+                    <TextBlock Text="{Binding PacketsPerSecondText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Buffer:" Opacity="0.7" />
+                    <TextBlock Text="{Binding SenderBufferText}" />
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="Receiver (Android)" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="RTT:" Opacity="0.7" />
+                    <TextBlock Text="{Binding RttText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Jitter:" Opacity="0.7" />
+                    <TextBlock Text="{Binding JitterText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Loss:" Opacity="0.7" />
+                    <TextBlock Text="{Binding PacketLossText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Late / Underruns:" Opacity="0.7" />
+                    <TextBlock Text="{Binding LatePacketsText}" />
+                    <TextBlock Text="/" Opacity="0.7" />
+                    <TextBlock Text="{Binding UnderrunsText}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="Format:" Opacity="0.7" />
+                    <TextBlock Text="{Binding StreamingFormatText}" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- Logs -->
+        <ListBox Grid.Row="4" ItemsSource="{Binding RecentLogs}" FontSize="11" />
+
+        <!-- Status bar -->
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Grid.Column="0"
+                       Text="{Binding StatusMessage}"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center"
+                       Opacity="0.85" />
+            <Button Grid.Column="1" Content="Export Diagnostic Log" Command="{Binding ExportLogsCommand}" />
+        </Grid>
+    </Grid>
+</Window>

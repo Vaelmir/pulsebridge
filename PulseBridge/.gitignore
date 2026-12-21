@@ -1,6 +1,8 @@
 # Windows / .NET
 windows/**/bin/
 windows/**/obj/
+linux/**/bin/
+linux/**/obj/
 tests/**/bin/
 tests/**/obj/
 *.user
@@ -18,3 +20,4 @@ android/keystore.properties
 # Build artifacts
 dist/windows/*.exe
 dist/android/*.apk
+dist/linux/*

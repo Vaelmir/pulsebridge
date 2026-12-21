@@ -1,6 +1,6 @@
-# PulseBridge — Ultra-Low-Latency Windows-to-Android Audio Streaming
+# PulseBridge — Ultra-Low-Latency Windows/Linux-to-Android Audio Streaming
 
-PulseBridge captures Windows desktop system audio via **WASAPI loopback** and streams uncompressed 48 kHz stereo PCM16 audio in 5 ms packets over your local Wi-Fi network (or optional USB ADB reverse) to a native Android **AudioTrack** receiver.
+PulseBridge captures desktop system audio — **WASAPI loopback** on Windows, or the **PulseAudio/PipeWire sink monitor** on Linux — and streams uncompressed 48 kHz stereo PCM16 audio in 5 ms packets over your local Wi-Fi network (or optional USB ADB reverse) to a native Android **AudioTrack** receiver.
 
 No cloud servers, no user accounts, no virtual audio drivers, no Stereo Mix, and no microphone capture.
 
@@ -15,10 +15,15 @@ PulseBridge/
 │   └── PULSEBRIDGE_PROTOCOL.md        # Shared 44-byte PBA1 binary wire protocol spec
 ├── windows/
 │   ├── PulseBridge.Windows.sln
-│   ├── PulseBridge.Core/              # Protocol codec, PCM16 converter/resampler, lock-free SPSC ring buffer, test tone
+│   ├── PulseBridge.Core/              # Protocol codec, PCM16 converter/resampler, lock-free SPSC ring buffer, test tone (shared with the Linux sender)
 │   ├── PulseBridge.Windows/           # .NET 10 WPF sender, NAudio WASAPI loopback, MMCSS Pro Audio, UDP/USB transport, tray
 │   ├── build-windows.ps1
 │   └── publish-windows.ps1            # Produces self-contained win-x64 dist/windows/PulseBridge.exe
+├── linux/
+│   ├── PulseBridge.Linux.sln          # Builds PulseBridge.Core + PulseBridge.Linux + the shared xUnit tests
+│   ├── PulseBridge.Linux/             # .NET 10 Avalonia sender: libpulse P/Invoke (pa_stream sink-monitor capture), UDP transport, tray-free GUI
+│   ├── build-linux.sh                 # Restore + build + run the C# protocol tests
+│   └── publish-linux.sh               # Produces self-contained linux-x64 dist/linux/PulseBridge
 ├── android/
 │   ├── settings.gradle.kts
 │   ├── build.gradle.kts
@@ -42,6 +47,11 @@ PulseBridge/
 - **.NET 10 SDK** (`10.0.x`) with the **.NET Desktop Runtime / WPF** workload (`winget install Microsoft.DotNet.SDK.10`)
 - **PowerShell 5.1+** or **PowerShell 7**
 - Optional (for USB mode): **Android Platform Tools** (`adb.exe` on `PATH`)
+
+### Linux Sender Build Machine (Linux x64)
+- **.NET 10 SDK** (`10.0.x`) — e.g. `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0` (installs to `~/.dotnet`)
+- A running **PulseAudio** or **PipeWire** (with `pipewire-pulse`) audio server — `libpulse.so.0` must be present at runtime
+- `bash` + `dotnet` on `PATH` (or `~/.dotnet/dotnet`) for the build scripts
 
 ### Android Receiver Build Machine (Windows / macOS / Linux)
 - **JDK 17** (`winget install EclipseAdoptium.Temurin.17.JDK`)
@@ -70,7 +80,33 @@ Output executable: `PulseBridge/dist/windows/PulseBridge.exe`
 
 ---
 
-## 4. Building & Installing the Android Receiver (`PulseBridge-debug.apk`)
+## 4. Building the Linux Sender (`PulseBridge`)
+
+From bash inside `PulseBridge/linux/`:
+
+```bash
+# Restore, build, and run the C# protocol/unit tests
+./build-linux.sh
+
+# Publish a self-contained single-file linux-x64 executable (no .NET runtime required on target)
+./publish-linux.sh
+```
+
+This runs:
+
+```bash
+dotnet publish PulseBridge.Linux/PulseBridge.Linux.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+Output executable: `PulseBridge/dist/linux/PulseBridge`
+
+The sender captures the selected playback sink's PulseAudio/PipeWire **monitor source** (the Linux equivalent of WASAPI loopback) through the `pa_stream` API, converts to interleaved stereo PCM16 at 48 kHz with the shared `PcmAudioConverter`, and feeds the same SPSC ring buffer, UDP transport, and PBA1 protocol as the Windows sender. The Android receiver requires no changes — it discovers and streams from Linux senders exactly like Windows ones.
+
+> **Note:** The sender uses `pa_stream` rather than the simpler `pa_simple` API because `pa_simple` fails systematically against PipeWire's `pipewire-pulse` server (record reads return `Bad state`, playback creation returns `Invalid argument`) even from plain C, while `pa_stream` works correctly.
+
+---
+
+## 5. Building & Installing the Android Receiver (`PulseBridge-debug.apk`)
 
 ### Debug APK
 From PowerShell inside `PulseBridge/android/`:
@@ -109,18 +145,20 @@ Then build the release APK:
 
 ---
 
-## 5. Connecting Windows and Android
+## 6. Connecting Desktop and Android
 
 ### Option A: Local Wi-Fi (Primary — 5 GHz Recommended)
-1. Ensure both your Windows 11 PC and Infinix Note 40 5G are on the **same local Wi-Fi network** (prefer 5 GHz; avoid client-isolation / guest Wi-Fi).
-2. Allow UDP port `39200` in **Windows Defender Firewall** (see Section 6).
-3. Launch `PulseBridge.exe` on Windows, choose your playback endpoint (or keep **Default Playback Device**), and click **Start Streaming**.
-   - To verify audio without playing media on Windows, click **Test Tone (1 kHz)**.
-4. Launch **PulseBridge** on Android. It scans automatically and connects to the only discovered Windows sender. If multiple senders are found, tap the desired host. There is no manual IP field.
+1. Ensure both your desktop (Windows 11 PC or Linux machine) and Infinix Note 40 5G are on the **same local Wi-Fi network** (prefer 5 GHz; avoid client-isolation / guest Wi-Fi).
+2. Allow UDP port `39200` in your firewall (see Section 7).
+3. Launch the sender (`PulseBridge.exe` on Windows, `./PulseBridge` on Linux), choose your playback endpoint (or keep **Default Playback Device**), and click **Start Streaming**.
+   - To verify audio without playing media, enable **Test Tone (1 kHz)**.
+4. Launch **PulseBridge** on Android. It scans automatically and connects to the only discovered sender. If multiple senders are found, tap the desired host. There is no manual IP field.
 
 ---
 
-## 6. Windows Defender Firewall Configuration
+## 7. Firewall Configuration
+
+### Windows
 
 Windows blocks unsolicited inbound UDP packets on port `39200` unless allowed. Run in an elevated Administrator PowerShell:
 
@@ -130,13 +168,30 @@ netsh advfirewall firewall add rule name="PulseBridge UDP 39200" dir=in action=a
 
 Verify your Windows Wi-Fi network profile is set to **Private** (not Public).
 
+### Linux
+
+Most desktop Linux firewalls (ufw, firewalld) allow outbound UDP but block unsolicited inbound packets. Allow UDP `39200`:
+
+```bash
+# ufw
+sudo ufw allow 39200/udp
+
+# firewalld
+sudo firewall-cmd --permanent --add-port=39200/udp && sudo firewall-cmd --reload
+```
+
+If no firewall is active (common on desktop setups), no rule is needed — verify with `sudo ufw status` or `sudo firewall-cmd --state`.
+
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
-- **Phone does not discover PC on Scan LAN**:
-  - Confirm Windows Firewall allows inbound UDP `39200` on Private profile.
-  - Some routers block UDP broadcast between wireless bands or enable AP Isolation. Tap **Scan LAN** again and select the sender; if discovery still fails, use a direct 5 GHz/wired link or verify the Windows IP/firewall.
+- **Phone does not discover the sender on Scan LAN**:
+  - Confirm the sender's firewall allows inbound UDP `39200` (see Section 7).
+  - Some routers block UDP broadcast between wireless bands or enable AP Isolation. Tap **Scan LAN** again and select the sender; if discovery still fails, use a direct 5 GHz/wired link or verify the sender's IP/firewall.
+- **Linux: no sinks listed / "Timed out connecting to PulseAudio/PipeWire"**:
+  - Verify a pulse-protocol server is running: `pactl info` (works with both PulseAudio and PipeWire's `pipewire-pulse`).
+  - The sender links against `libpulse.so.0`; ensure the `libpulse0` package is installed.
 - **Audio crackles or underruns increase**:
   - Switch PC or phone to 5 GHz Wi-Fi or move closer to the router.
   - On Android Settings, increase Buffer Target from `15 ms` to `20 ms` or `30 ms`, or keep **Automatic adaptive buffering** enabled.
@@ -153,12 +208,22 @@ Verify your Windows Wi-Fi network profile is set to **Private** (not Public).
 
 ---
 
-## 8. Architecture Notes & Known Limitations
+## 9. Architecture Notes & Known Limitations
 
-- **Single active Android client**: The Windows sender serves one connected Android receiver at a time (`CONNECT_REJECTED: Busy` is returned to a second client).
+- **Single active Android client**: The sender serves one connected Android receiver at a time (`CONNECT_REJECTED: Busy` is returned to a second client).
+- **Build & test status (2026-12-21, Linux)**: The Linux sender was built and verified on Linux x64 (Ubuntu, PipeWire 1.6.2 via `pipewire-pulse`, .NET SDK 10.0.405). `linux/build-linux.sh` (restore + build + C# xUnit 6/6) and `linux/publish-linux.sh` (self-contained single-file `dist/linux/PulseBridge`) succeed. An end-to-end protocol smoke test against the live PipeWire server passed all checks: sink enumeration with default-sink detection, UDP discovery, session negotiation, 1 kHz test-tone streaming (~200 pkt/s, contiguous sequence, monotonic capture timestamps), heartbeat, real system audio capture (a `paplay`-played 1 kHz WAV captured through the sink monitor with clean spectral purity), and disconnect/reconnect. The Avalonia GUI launches on X11. A live end-to-end run against the Android app over Wi-Fi with real desktop audio is still pending a phone + headphones setup.
 - **Uncompressed PCM16 (48 kHz stereo)**: Initial release uses uncompressed 16-bit PCM (`1.536 Mbps`, 1004-byte UDP datagrams every 5 ms) for minimum encoding/decoding delay. `AudioFormat = 2` is reserved in `PBA1` for future Opus support.
 - **Latency telemetry honesty**: Network RTT is round-trip control ping (`HEARTBEAT`), and *Estimated Capture-to-AudioTrack Submission Delay* measures software pipeline delay using clock-offset estimation—it does **not** measure physical DAC/speaker acoustic delay.
 - **Build & test status (2026-12-18)**: The native projects were built and tested in this workspace on Windows 11 x64 with .NET SDK 10.0.405, JDK 17.0.21, Android SDK Platform 35 / Build-Tools 35.0.0, and Gradle 8.9. `windows/build-windows.ps1` and `publish-windows.ps1` succeed; `android/build-android.ps1` (including Kotlin/JUnit unit tests) succeeds. `PulseBridge/dist/windows/PulseBridge.exe` (self-contained single-file) and `PulseBridge/dist/android/PulseBridge-debug.apk` (`com.pulsebridge.android` 1.0.0, minSdk 26 / targetSdk 35) were produced. C# xUnit: 6/6 pass. TypeScript protocol/integration: 11/11 pass. A live end-to-end run connected the sender to an Infinix X6852 over Wi-Fi UDP (8.9 ms RTT, 4.8 ms jitter, 0.0% loss, 201 pkt/s) and opened the Android `AudioTrack` at 48 kHz/stereo/PCM16 in `LOW_LATENCY` mode with a 2052-frame buffer; one underrun occurred during a track restart, with 0 late packets. The live test used the built-in 1 kHz test tone, not real desktop system audio.
+
+### Linux sender notes
+
+- **Capture API**: The sender uses the `pa_stream` API (`pa_stream_connect_record` on `<sink>.monitor` + `pa_stream_peek`/`pa_stream_drop` draining on a dedicated capture thread that pumps the pulse mainloop). The simpler `pa_simple` API was evaluated and rejected: against PipeWire's `pipewire-pulse` server it fails systematically — record streams return `Bad state` on first read and playback creation returns `Invalid argument` — even from a plain C program, while `pa_stream` works correctly (it is the API `parec` uses). This is a server/compat quirk, not a PulseBridge limitation.
+- **ABI handling**: `pa_server_info`/`pa_sink_info` are read via raw pointer offsets verified against the installed libpulse (17.0) headers and a live PipeWire 1.6.2 server. `pa_server_info` is explicitly documented as extensible across releases, so the default-sink slot is resolved by matching candidate string slots (+24 older layouts, +48 newer layouts) against the enumerated sink names instead of assuming one layout.
+- **State polling**: Context/stream readiness is polled via `pa_context_get_state`/`pa_stream_get_state` rather than trusted from the state callback's scalar argument (the callback's integer argument was observed to always arrive as 0 against pipewire-pulse, while pointer arguments marshal correctly).
+- **Sink suspend/resume**: PipeWire suspends idle sinks; the first capture after connecting may take a second or two while the sink resumes (the record stream keeps it running thereafter). The ring buffer and the Android receiver's adaptive buffering absorb the gap.
+- **Transports**: The Linux sender supports Wi-Fi UDP only; the Windows-only USB/ADB-reverse transport is not yet ported.
+- **Settings/logs**: Stored under XDG paths — `~/.config/PulseBridge/settings.json` and `~/.local/share/PulseBridge/logs/` (or `$XDG_CONFIG_HOME`/`$XDG_DATA_HOME`).
 
 ### Continuity / Bluetooth notes
 

@@ -6,6 +6,8 @@ const rawModules = import.meta.glob<string>(
     '/PulseBridge/windows/PulseBridge.Core/**/*.{cs,csproj}',
     '/PulseBridge/windows/PulseBridge.Windows/**/*.{cs,xaml,csproj}',
     '/PulseBridge/windows/*.{sln,ps1}',
+    '/PulseBridge/linux/PulseBridge.Linux/**/*.{cs,axaml,csproj}',
+    '/PulseBridge/linux/*.{sln,sh}',
     '/PulseBridge/android/app/src/**/*.{kt,kts,xml,pro}',
     '/PulseBridge/android/app/proguard-rules.pro',
     '/PulseBridge/android/*.{gradle,kts,properties,ps1}',
@@ -19,7 +21,7 @@ const rawModules = import.meta.glob<string>(
 
 export function SourceBrowser() {
   const filePaths = useMemo(() => Object.keys(rawModules).sort(), []);
-  const [filter, setFilter] = useState<'all' | 'windows' | 'android' | 'protocol' | 'tests'>('all');
+  const [filter, setFilter] = useState<'all' | 'windows' | 'linux' | 'android' | 'protocol' | 'tests'>('all');
   const [search, setSearch] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>(
     filePaths.find((p) => p.endsWith('PULSEBRIDGE_PROTOCOL.md')) ?? filePaths[0] ?? ''
@@ -31,6 +33,7 @@ export function SourceBrowser() {
   const visiblePaths = useMemo(() => {
     return filePaths.filter((p) => {
       if (filter === 'windows' && !p.startsWith('/PulseBridge/windows/')) return false;
+      if (filter === 'linux' && !p.startsWith('/PulseBridge/linux/')) return false;
       if (filter === 'android' && !p.startsWith('/PulseBridge/android/')) return false;
       if (filter === 'protocol' && !p.startsWith('/PulseBridge/protocol/') && !p.endsWith('/README.md')) return false;
       if (filter === 'tests' && !p.startsWith('/PulseBridge/tests/')) return false;
@@ -88,6 +91,7 @@ export function SourceBrowser() {
             [
               ['all', 'All Files'],
               ['windows', 'Windows'],
+              ['linux', 'Linux'],
               ['android', 'Android'],
               ['protocol', 'Protocol'],
               ['tests', 'Tests'],
