@@ -68,7 +68,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand ExportLogsCommand { get; }
 
     public string AppVersion =>
-        "v" + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.1.4") + " · Linux sender";
+        "v" + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.2.0") + " · Linux sender";
 
     public bool IsStreaming => _coordinator.IsStreaming;
 
