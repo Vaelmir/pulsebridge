@@ -8,6 +8,7 @@ public sealed class AppSettings
     public string SelectedDeviceId { get; set; } = PulseBridge.Linux.Audio.PulseCaptureEngine.DefaultDeviceId;
     public bool AutoReconnect { get; set; } = true;
     public bool AutoDiscover { get; set; } = true;
+    public bool MinimizeToTray { get; set; } = true;
     public bool EnableDiagnosticLogging { get; set; } = true;
     public int UdpPort { get; set; } = 39200;
 }

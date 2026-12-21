@@ -21,7 +21,7 @@ PulseBridge/
 │   └── publish-windows.ps1            # Produces self-contained win-x64 dist/windows/PulseBridge.exe
 ├── linux/
 │   ├── PulseBridge.Linux.sln          # Builds PulseBridge.Core + PulseBridge.Linux + the shared xUnit tests
-│   ├── PulseBridge.Linux/             # .NET 10 Avalonia sender: libpulse P/Invoke (pa_stream sink-monitor capture), UDP transport, tray-free GUI
+│   ├── PulseBridge.Linux/             # .NET 10 Avalonia sender: libpulse P/Invoke (pa_stream sink-monitor capture), UDP transport, minimize-to-tray window (hides on close unless MinimizeToTray is disabled) with a system tray icon (Open / Start Streaming / Stop Streaming / Exit)
 │   ├── build-linux.sh                 # Restore + build + run the C# protocol tests
 │   └── publish-linux.sh               # Produces self-contained linux-x64 dist/linux/PulseBridge
 ├── android/

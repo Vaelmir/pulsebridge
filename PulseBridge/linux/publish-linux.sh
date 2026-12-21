@@ -41,4 +41,7 @@ fi
 
 cp -f "$TempPublishDir/PulseBridge" "$OutputBin"
 chmod +x "$OutputBin"
+
+mkdir -p "$DistDir/Assets"
+cp -f "$ScriptDir/PulseBridge.Linux/Assets/pulsebridge.png" "$DistDir/Assets/pulsebridge.png"
 echo "Published standalone executable to: $OutputBin"

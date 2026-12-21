@@ -85,6 +85,18 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool MinimizeToTray
+    {
+        get => _settings.MinimizeToTray;
+        set
+        {
+            if (_settings.MinimizeToTray == value) return;
+            _settings.MinimizeToTray = value;
+            SettingsStore.Save(_settings);
+            OnPropertyChanged();
+        }
+    }
+
     public bool AutoDiscover
     {
         get => _autoDiscover;
